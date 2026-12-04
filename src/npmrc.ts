@@ -5,92 +5,80 @@ import { writeFileAtomic } from './fsutils'
 
 export type NpmRc = string[]
 
+const MIN_RELEASE_AGE = 7
+const CC_PACKAGES_EXCLUDE = '@connectedcars/*'
+
+const MIN_RELEASE_AGE_RE = /^min-release-age\s*=\s*(\d+)\s*$/
+const MIN_RELEASE_AGE_EXCLUDE_RE = /^min-release-age-exclude\[\]\s*=\s*(.+?)\s*$/
+const ENGINE_STRICT_RE = /^engine-strict\s*=\s*(\w+)\s*$/
+
 export async function readNpmRc(path: string): Promise<NpmRc | null> {
   try {
-    return Buffer.from(await fs.readFile(path, 'utf8'))
-      .toString('utf8')
-      .split('\n')
+    return (await fs.readFile(path, 'utf8')).split('\n')
   } catch {
     return null
   }
 }
 
 async function createNpmRc(templatePath: string, targetPath: string): Promise<void> {
-  // TODO: copy instead
-  const templateNpmRc = await readNpmRc(`${templatePath}/.npmrc`)
-
-  if (!templateNpmRc) {
-    throw new Error(`Failed to find template .npmrc path at '${templatePath}'`)
-  }
-
-  await writeFileAtomic(targetPath, templateNpmRc.join('\n'))
+  await fs.copyFile(`${templatePath}/.npmrc`, targetPath)
 }
 
-async function updateNpmRc(targetPath: string): Promise<void> {
-  const npmrc = await readNpmRc(targetPath)
-
-  if (!npmrc) {
-    throw new Error(`Failed to find template .npmrc path at '${targetPath}'`)
-  }
-
+async function updateNpmRc(targetPath: string, npmrc: NpmRc): Promise<void> {
   let hasMinReleaseAge = false
   let hasMinReleaseAgeExclude = false
   let hasEngineStrict = false
-  const mergedLines = []
+  const mergedLines: string[] = []
 
   for (const line of npmrc) {
-    const minReleageAgeMatch = line.match(/^min-release-age=(\d+)/)
+    const minReleaseAge = MIN_RELEASE_AGE_RE.exec(line)?.[1]
 
-    if (minReleageAgeMatch) {
-      if (hasMinReleaseAge) {
-        continue
-      }
-
-      hasMinReleaseAge = true
-
-      if (Number(minReleageAgeMatch[1]) < 7) {
-        mergedLines.push('min-release-age=7')
-      } else {
-        mergedLines.push(line)
+    if (minReleaseAge !== undefined) {
+      // Keep only the first occurrence and enforce the minimum
+      if (!hasMinReleaseAge) {
+        hasMinReleaseAge = true
+        mergedLines.push(Number(minReleaseAge) < MIN_RELEASE_AGE ? `min-release-age=${MIN_RELEASE_AGE}` : line)
       }
 
       continue
     }
 
-    const minReleageAgeExcludeMatch = line.match(/^min-release-age-exclude\[\]=(.+)/)
-
-    if (minReleageAgeExcludeMatch) {
-      if (minReleageAgeExcludeMatch[1] === '@connectedcars/*') {
-        hasMinReleaseAgeExclude = true
-      }
+    if (MIN_RELEASE_AGE_EXCLUDE_RE.exec(line)?.[1] === CC_PACKAGES_EXCLUDE) {
+      hasMinReleaseAgeExclude = true
     }
 
-    const engineStrictMatch = line.match(/^engine-strict=(\w+)/)
+    const engineStrict = ENGINE_STRICT_RE.exec(line)?.[1]
 
-    if (engineStrictMatch) {
-      if (engineStrictMatch[1] === 'true') {
-        hasEngineStrict = true
-      } else {
+    if (engineStrict !== undefined) {
+      // Drop any value other than true, keep the first true
+      if (engineStrict !== 'true' || hasEngineStrict) {
         continue
       }
+
+      hasEngineStrict = true
     }
 
     mergedLines.push(line)
   }
 
+  // Remove trailing blank lines so appended settings don't follow an empty line
+  while (mergedLines.length > 0 && mergedLines.at(-1)!.trim() === '') {
+    mergedLines.pop()
+  }
+
   if (!hasMinReleaseAge) {
-    mergedLines.push('min-release-age=7')
+    mergedLines.push(`min-release-age=${MIN_RELEASE_AGE}`)
   }
 
   if (!hasMinReleaseAgeExclude) {
-    mergedLines.push('min-release-age-exclude[]=@connectedcars/*')
+    mergedLines.push(`min-release-age-exclude[]=${CC_PACKAGES_EXCLUDE}`)
   }
 
   if (!hasEngineStrict) {
     mergedLines.push('engine-strict=true')
   }
 
-  await writeFileAtomic(targetPath, mergedLines.join('\n'))
+  await writeFileAtomic(targetPath, `${mergedLines.join('\n')}\n`)
 }
 
 export async function createOrUpdateNpmRc(templatePath: string, targetPath: string): Promise<void> {
@@ -100,6 +88,6 @@ export async function createOrUpdateNpmRc(templatePath: string, targetPath: stri
   if (!npmrc) {
     await createNpmRc(templatePath, targetNpmRc)
   } else {
-    await updateNpmRc(targetNpmRc)
+    await updateNpmRc(targetNpmRc, npmrc)
   }
 }

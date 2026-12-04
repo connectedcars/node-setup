@@ -69,6 +69,7 @@ describe('setup', () => {
       ]
       for (const file of templateFiles) {
         expect(paths).toContain(file)
+
         expect(await readTextFile(`${folder}/${file}`)).toEqual(await readTextFile(`templates/node/${file}`))
       }
 
@@ -202,6 +203,7 @@ describe('setup', () => {
 
       const npmrc = await readNpmRc(`${folder}/.npmrc`)
       npmrc!.push('min-release-age=5')
+      npmrc!.push('min-release-age=5abc')
       npmrc!.push('min-release-age-exclude[]=@some-org/*')
       npmrc!.push('engine-strict=false')
       await writeFile(`${folder}/.npmrc`, npmrc!.join('\n'), 'utf8')
@@ -236,7 +238,7 @@ describe('setup', () => {
         '; Enforce `engine` (node and npm versions) requirements from package.json',
         'engine-strict=true',
         '',
-        'min-release-age-exclude[]=@some-org/*'
+        'min-release-age-exclude[]=@some-org/*',
       ])
     }, 30000)
 

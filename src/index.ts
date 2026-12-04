@@ -49,10 +49,6 @@ export async function initTarget(
   await copyTemplateFiles(templatePath, target, templateFilesIgnore, options)
   log(`Finished copying template files`, options)
 
-  log('Started updating .npmrc', options)
-  await createOrUpdateNpmRc(templatePath, target)
-  log('Finished updating .npmrc', options)
-
   log(`Started updating package.json`, options)
   const wasChanged = await updatePackageJson(templatePath, target, options)
   log(`Finished updating package.json`, options)
