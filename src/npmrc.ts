@@ -8,9 +8,9 @@ export type NpmRc = string[]
 const MIN_RELEASE_AGE = 7
 const CC_PACKAGES_EXCLUDE = '@connectedcars/*'
 
-const MIN_RELEASE_AGE_RE = /^min-release-age\s*=\s*(\d+)\s*$/
+const MIN_RELEASE_AGE_RE = /^min-release-age\s*=\s*(.+)\s*$/
 const MIN_RELEASE_AGE_EXCLUDE_RE = /^min-release-age-exclude\[\]\s*=\s*(.+?)\s*$/
-const ENGINE_STRICT_RE = /^engine-strict\s*=\s*(\w+)\s*$/
+const ENGINE_STRICT_RE = /^engine-strict\s*=\s*(.+)\s*$/
 
 export async function readNpmRc(path: string): Promise<NpmRc | null> {
   try {
@@ -36,8 +36,12 @@ async function updateNpmRc(targetPath: string, npmrc: NpmRc): Promise<void> {
     if (minReleaseAge !== undefined) {
       // Keep only the first occurrence and enforce the minimum
       if (!hasMinReleaseAge) {
+        const days = parseInt(minReleaseAge.trim(), 10)
+
         hasMinReleaseAge = true
-        mergedLines.push(Number(minReleaseAge) < MIN_RELEASE_AGE ? `min-release-age=${MIN_RELEASE_AGE}` : line)
+        mergedLines.push(
+          isNaN(days) || days < MIN_RELEASE_AGE ? `min-release-age=${MIN_RELEASE_AGE}` : `min-release-age=${days}`
+        )
       }
 
       continue
@@ -78,7 +82,7 @@ async function updateNpmRc(targetPath: string, npmrc: NpmRc): Promise<void> {
     mergedLines.push('engine-strict=true')
   }
 
-  await writeFileAtomic(targetPath, `${mergedLines.join('\n')}\n`)
+  await writeFileAtomic(targetPath, `${mergedLines.join('\n')}`)
 }
 
 export async function createOrUpdateNpmRc(templatePath: string, targetPath: string): Promise<void> {

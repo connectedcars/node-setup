@@ -238,7 +238,7 @@ describe('setup', () => {
         '; Enforce `engine` (node and npm versions) requirements from package.json',
         'engine-strict=true',
         '',
-        'min-release-age-exclude[]=@some-org/*',
+        'min-release-age-exclude[]=@some-org/*'
       ])
     }, 30000)
 
